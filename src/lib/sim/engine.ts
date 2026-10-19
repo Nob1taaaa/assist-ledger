@@ -44,8 +44,8 @@ const PROFILE: Record<AuthorId, { ttm: number; ci: number; defect: number; inPer
   claude: { ttm: 0.55, ci: 0.9, defect: 0.065, inPer1M: 3, outPer1M: 15 },
   gpt4o: { ttm: 0.6, ci: 0.85, defect: 0.075, inPer1M: 2.5, outPer1M: 10 },
 };
-const LEVEL_TTM = [0, 1, 2.2, 5, 11];
-const LEVEL_DEFECT = [0, 0.4, 1, 1.9, 3.2];
+const LEVEL_TTM: number[] = [0, 1, 2.2, 5, 11];
+const LEVEL_DEFECT: number[] = [0, 0.4, 1, 1.9, 3.2];
 const LEVEL_SIZE: [number, number][] = [[0, 0], [4, 40], [40, 220], [150, 620], [420, 1600]];
 export const HOURLY_RATE = 95;
 
@@ -63,7 +63,7 @@ export function rng(seed: number) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-const pick = <T,>(r: () => number, xs: readonly T[]) => xs[Math.floor(r() * xs.length)];
+const pick = <T,>(r: () => number, xs: readonly T[]): T => xs[Math.floor(r() * xs.length)] as T;
 const between = (r: () => number, a: number, b: number) => a + r() * (b - a);
 const clamp = (v: number, a = 0, b = 100) => Math.max(a, Math.min(b, v));
 
@@ -74,15 +74,15 @@ export function generateEvent(r: () => number, number: number, ts: number, opts:
   const level = opts.level ?? (pick(r, [1, 1, 2, 2, 2, 3, 3, 4]) as Level);
   const p = PROFILE[author];
   const ai = AUTHORS[author].ai;
-  const [lo, hi] = LEVEL_SIZE[level];
+  const [lo, hi] = LEVEL_SIZE[level]!;
   const additions = Math.round(between(r, lo, hi) * (ai ? 1.25 : 1));
   const deletions = Math.round(additions * between(r, 0.1, 0.7));
   const lines = additions + deletions;
   // AI advantage erodes on architectural work.
   const ttmMult = ai && level === 4 ? p.ttm * 1.45 : p.ttm;
-  const timeToMergeH = +(LEVEL_TTM[level] * 3 * ttmMult * between(r, 0.6, 1.5)).toFixed(1);
-  const reviewTurnaroundH = +(LEVEL_TTM[level] * (ai ? 1.3 : 1) * between(r, 0.4, 1.4)).toFixed(1);
-  const defectChance = p.defect * LEVEL_DEFECT[level] * (ai && level >= 3 ? 1.3 : 1);
+  const timeToMergeH = +(LEVEL_TTM[level]! * 3 * ttmMult * between(r, 0.6, 1.5)).toFixed(1);
+  const reviewTurnaroundH = +(LEVEL_TTM[level]! * (ai ? 1.3 : 1) * between(r, 0.4, 1.4)).toFixed(1);
+  const defectChance = p.defect * LEVEL_DEFECT[level]! * (ai && level >= 3 ? 1.3 : 1);
   const defects = opts.incident ? 1 + Math.floor(r() * 3) : r() < defectChance ? 1 + Math.floor(r() * 2) : 0;
   const rolledBack = opts.incident ? true : defects > 0 && r() < 0.35;
   const ciPass = p.ci - (level - 1) * 0.04;
