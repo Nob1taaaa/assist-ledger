@@ -67,7 +67,7 @@ const pick = <T,>(r: () => number, xs: readonly T[]): T => xs[Math.floor(r() * x
 const between = (r: () => number, a: number, b: number) => a + r() * (b - a);
 const clamp = (v: number, a = 0, b = 100) => Math.max(a, Math.min(b, v));
 
-export interface GenOpts { author?: AuthorId; level?: Level; incident?: boolean }
+export interface GenOpts { author?: AuthorId; level?: Level | undefined; incident?: boolean }
 
 export function generateEvent(r: () => number, number: number, ts: number, opts: GenOpts = {}): PrEvent {
   const author = opts.author ?? (pick(r, ["human", "human", "copilot", "claude", "claude", "gpt4o"]) as AuthorId);
