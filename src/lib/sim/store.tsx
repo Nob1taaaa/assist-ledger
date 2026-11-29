@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { generateEvent, rng, seedEvents, type GenOpts, type Level, type PrEvent } from "./engine";
 
 interface SimState {
+  dataMode: "demo" | "live";
   events: PrEvent[]; // all ingested events, newest first
   filtered: PrEvent[]; // events matching level filter
   running: boolean;
@@ -12,6 +13,7 @@ interface SimState {
   toggleLevel: (l: Level) => void;
   trigger: (opts?: GenOpts) => PrEvent;
   reset: () => void;
+  setDataMode: (mode: "demo" | "live") => void;
 }
 
 const Ctx = createContext<SimState | null>(null);
@@ -19,6 +21,7 @@ const MAX = 400;
 
 export function SimProvider({ children }: { children: ReactNode }) {
   const [events, setEvents] = useState<PrEvent[]>(() => seedEvents());
+  const [dataMode, setDataModeState] = useState<"demo" | "live">(() => typeof window === "undefined" ? "demo" : window.localStorage.getItem("assist-ledger.dataMode") === "live" ? "live" : "demo");
   const [running, setRunning] = useState(true);
   const [speed, setSpeed] = useState(1);
   const [levels, setLevels] = useState<Level[]>([1, 2, 3, 4]);
@@ -35,19 +38,26 @@ export function SimProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (!running) return;
+    if (!running || dataMode !== "demo") return;
     const id = setInterval(() => trigger(), 2400 / speed);
     return () => clearInterval(id);
-  }, [running, speed, trigger]);
+  }, [running, speed, trigger, dataMode]);
+
+  const setDataMode = useCallback((mode: "demo" | "live") => {
+    setDataModeState(mode);
+    window.localStorage.setItem("assist-ledger.dataMode", mode);
+    if (mode === "live") setRunning(false);
+    else setRunning(true);
+  }, []);
 
   const value = useMemo<SimState>(() => {
     const filtered = events.filter((e) => levels.includes(e.level));
     return {
-      events, filtered, running, speed, levels, setRunning, setSpeed, trigger,
+      dataMode, events, filtered, running, speed, levels, setRunning, setSpeed, trigger, setDataMode,
       toggleLevel: (l) => setLevels((p) => (p.includes(l) ? (p.length > 1 ? p.filter((x) => x !== l) : p) : [...p, l].sort() as Level[])),
       reset: () => { rand.current = rng(7); setEvents(seedEvents()); setLevels([1, 2, 3, 4]); },
     };
-  }, [events, levels, running, speed, trigger]);
+  }, [dataMode, events, levels, running, speed, trigger, setDataMode]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -4,6 +4,7 @@ import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Scatter, Sca
 import { AUTHORS, AUTHOR_IDS, LEVELS, kpis, type Level } from "@/lib/sim/engine";
 import { useSim } from "@/lib/sim/store";
 import { AuthorTag, Panel } from "@/components/ledger/primitives";
+import { LiveStudyComparison } from "@/components/ledger/LiveStudyComparison";
 
 export const Route = createFileRoute("/arena")({
   head: () => ({
@@ -21,7 +22,7 @@ const axis = { stroke: "var(--muted-foreground)", fontSize: 11, fontFamily: "var
 const tip = { contentStyle: { background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8, fontSize: 12 }, cursor: { fill: "var(--accent)", opacity: 0.4 } };
 
 function Arena() {
-  const { filtered, levels } = useSim();
+  const { filtered, levels, dataMode } = useSim();
   const avg = (xs: number[]) => (xs.length ? +(xs.reduce((a, b) => a + b, 0) / xs.length).toFixed(1) : 0);
 
   const cycle = useMemo(() => levels.map((l: Level) => {
@@ -45,6 +46,8 @@ function Arena() {
   })), [filtered]);
 
   const board = AUTHOR_IDS.map((a) => ({ a, k: kpis(filtered.filter((e) => e.author === a)) }));
+
+  if (dataMode === "live") return <LiveStudyComparison />;
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">

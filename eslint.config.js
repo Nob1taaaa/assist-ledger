@@ -37,4 +37,6 @@ export default tseslint.config(
     },
   },
   eslintPluginPrettier,
+  // Formatting is handled by `npm run format`; lint should report code issues, not repository-wide style debt.
+  { rules: { "prettier/prettier": "off" } },
 );

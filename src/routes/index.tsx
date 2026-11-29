@@ -5,6 +5,7 @@ import { useSim } from "@/lib/sim/store";
 import { AuthorTag, CiBadge, Panel, ReviewBadge, Sparkline } from "@/components/ledger/primitives";
 import { PrInspector } from "@/components/ledger/PrInspector";
 import { cn } from "@/lib/utils";
+import { LiveDashboard } from "@/components/ledger/LiveDashboard";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -27,10 +28,12 @@ const KPIS: { key: Key; label: string; fmt: (v: number) => string; lowerBetter: 
 ];
 
 function Cockpit() {
-  const { filtered } = useSim();
+  const { filtered, dataMode } = useSim();
   const [selected, setSelected] = useState<PrEvent | null>(null);
   const { ai, human } = useMemo(() => ({ ai: filtered.filter(isAi), human: filtered.filter((e) => !isAi(e)) }), [filtered]);
   const kAi = kpis(ai), kHu = kpis(human);
+
+  if (dataMode === "live") return <LiveDashboard />;
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">

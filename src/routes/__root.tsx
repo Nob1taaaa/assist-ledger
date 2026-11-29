@@ -15,6 +15,7 @@ import { reportLovableError } from "../lib/lovable-error-reporting";
 import { SimProvider } from "@/lib/sim/store";
 import { AppShell } from "@/components/ledger/AppShell";
 import { Toaster } from "@/components/ui/sonner";
+import { AuthGate } from "@/components/ledger/AuthGate";
 
 function NotFoundComponent() {
   return (
@@ -118,13 +119,15 @@ function RootComponent() {
   const { queryClient } = Route.useRouteContext();
 
   return (
-    <QueryClientProvider client={queryClient}>
-      <SimProvider>
-        <AppShell>
-          <Outlet />
-        </AppShell>
-        <Toaster theme="dark" />
-      </SimProvider>
-    </QueryClientProvider>
+    <AuthGate>
+      <QueryClientProvider client={queryClient}>
+        <SimProvider>
+          <AppShell>
+            <Outlet />
+          </AppShell>
+          <Toaster theme="dark" />
+        </SimProvider>
+      </QueryClientProvider>
+    </AuthGate>
   );
 }

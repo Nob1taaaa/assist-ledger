@@ -1,9 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
-import { Check, Copy } from "lucide-react";
-import { toast } from "sonner";
+import { useState, type FormEvent } from "react";
 import { Panel } from "@/components/ledger/primitives";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useSim } from "@/lib/sim/store";
+import { supabase } from "@/lib/supabase";
 
 export const Route = createFileRoute("/developers")({
   head: () => ({
@@ -17,133 +16,64 @@ export const Route = createFileRoute("/developers")({
   component: DevHub,
 });
 
-const ENDPOINT = "https://ledger.example.com/api/public/ingest/github";
-
-const PAYLOAD = `{
-  "action": "closed",
-  "number": 4211,
-  "pull_request": {
-    "id": 1938472011,
-    "title": "Refactor rate limiter",
-    "merged": true,
-    "created_at": "2026-10-19T04:12:09Z",
-    "merged_at": "2026-10-19T06:03:41Z",
-    "additions": 312,
-    "deletions": 88,
-    "head": { "ref": "claude/rate-limiter-4211" },
-    "user": { "login": "octo-dev" },
-    "labels": [{ "name": "complexity:L3" }]
-  },
-  "repository": { "full_name": "acme/core-api" },
-  "sender": { "login": "octo-dev" }
-}`;
-
-const ATTRIBUTION = `{
-  "pr": "acme/core-api#4211",
-  "assistant": "claude-3-5-sonnet",   // human | copilot | claude-3-5-sonnet | gpt-4o
-  "usage": {
-    "prompt_tokens": 18240,
-    "completion_tokens": 3920,
-    "latency_ms": 41200
-  },
-  "complexity": "L3",
-  "review_notes": ["Reviewer requested 2 edits"]
-}`;
-
-const CURL_GH = `curl -X POST ${ENDPOINT} \\
-  -H "Content-Type: application/json" \\
-  -H "X-GitHub-Event: pull_request" \\
-  -H "X-Hub-Signature-256: sha256=$(echo -n "$BODY" | openssl dgst -sha256 -hmac "$LEDGER_SECRET" | cut -d' ' -f2)" \\
-  -d "$BODY"`;
-
-const CURL_ATTR = `curl -X POST https://ledger.example.com/api/public/ingest/attribution \\
-  -H "Authorization: Bearer $LEDGER_TOKEN" \\
-  -H "Content-Type: application/json" \\
-  -d @attribution.json`;
-
-const STEPS = [
-  ["Create a webhook", "In GitHub → Settings → Webhooks, add the ingest endpoint with content type application/json."],
-  ["Set a secret", "Generate a random secret; Ledger verifies every delivery with HMAC SHA-256 (X-Hub-Signature-256)."],
-  ["Select events", "Enable pull_request, pull_request_review, check_suite and deployment_status."],
-  ["Send attribution", "From your AI tooling or CI, POST token usage per PR to the attribution endpoint."],
-];
-
 function DevHub() {
+  const { setDataMode } = useSim();
+  const [repository, setRepository] = useState("Nob1taaaa/LocalAIAgentWithRAG-Assistant");
+  const [importing, setImporting] = useState(false);
+  const [importMessage, setImportMessage] = useState<string | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
+
+  async function importRepository(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!supabase) return;
+    setImporting(true);
+    setImportError(null);
+    setImportMessage(null);
+    try {
+      const { data, error } = await supabase.functions.invoke("import-github-repository", { body: { repository } });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+      window.localStorage.setItem("assist-ledger.githubRepository", data.repository);
+      setRepository(data.repository);
+      setDataMode("live");
+      setImportMessage(`Imported ${data.pullRequests.length} pull requests from ${data.repository}.`);
+    } catch (cause) {
+      setImportError(cause instanceof Error ? cause.message : "Repository import failed.");
+    } finally {
+      setImporting(false);
+    }
+  }
+
   return (
     <div className="mx-auto max-w-5xl space-y-6">
       <div>
         <p className="font-mono text-[11px] uppercase tracking-wider text-primary">Ingestion specs</p>
         <h1 className="mt-1 text-2xl font-semibold tracking-tight">Developer Hub</h1>
-        <p className="text-sm text-muted-foreground">Stream real PR outcomes into Ledger. This preview runs on the demo simulator until a source is connected.</p>
+        <p className="text-sm text-muted-foreground">Connect a repository and use the Live / Demo switch to keep measured data separate from simulation.</p>
       </div>
 
-      <Panel title="Webhook setup">
-        <ol className="grid gap-px bg-border sm:grid-cols-2">
-          {STEPS.map(([t, d], i) => (
-            <li key={t} className="bg-card p-4">
-              <div className="font-mono text-[11px] text-primary">0{i + 1}</div>
-              <div className="mt-1 text-sm font-medium">{t}</div>
-              <p className="mt-1 text-sm text-muted-foreground">{d}</p>
-            </li>
-          ))}
-        </ol>
-        <div className="border-t border-border p-4">
-          <div className="mb-1 font-mono text-[10px] uppercase text-muted-foreground">Payload URL</div>
-          <Code code={ENDPOINT} />
+      <Panel title="Import a real GitHub repository">
+        <form onSubmit={(event) => void importRepository(event)} className="flex flex-col gap-3 p-4 sm:flex-row">
+          <input aria-label="GitHub repository" required value={repository} onChange={(event) => setRepository(event.target.value)} placeholder="owner/repository" className="min-w-0 flex-1 rounded-md border border-input bg-background px-3 py-2 font-mono text-sm" />
+          <button disabled={importing || !supabase} className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50">{importing ? "Importing…" : "Import PRs"}</button>
+        </form>
+        {importMessage ? <p role="status" className="px-4 pb-4 text-xs text-success">{importMessage} Live mode is now selected.</p> : null}
+        {importError ? <p role="alert" className="px-4 pb-4 text-xs text-destructive">{importError}</p> : null}
+        <p className="px-4 pb-4 text-xs text-muted-foreground">Private repository access stays on the server. PR study groups are read from explicit `assist-ledger:ai-assisted` or `assist-ledger:human-only` labels.</p>
+      </Panel>
+
+      <Panel title="What gets recorded">
+        <div className="grid gap-px bg-border sm:grid-cols-2">
+          {[
+            ["GitHub", "Pull request title, author, dates, state, and line counts are imported through a signed-in Supabase function. Private GitHub credentials stay server-side."],
+            ["Cursor", "Project hooks count Cursor Agent and Tab edits, model/session IDs, and edit size. File paths and source text are not sent."],
+            ["Local Ollama", "The Python RAG CLI reports model, prompt/completion token counts, and latency. It does not send prompts, answers, or indexed documents."],
+            ["GitHub Actions", "CI runs compile Python and build the dashboard. A completed PR workflow can send result and duration to Supabase when the repository secret is configured."],
+            ["Study labels", "Use `assist-ledger:ai-assisted` or `assist-ledger:human-only`. Unlabelled PRs are excluded; labels are declarations, not line-level authorship proof."],
+            ["Current limitation", "Continue chat token usage is not yet captured. Cursor hook counts are measured edit events, not an AI detector for every line."],
+          ].map(([title, description]) => <article key={title} className="bg-card p-4"><h2 className="text-sm font-medium">{title}</h2><p className="mt-1 text-sm leading-relaxed text-muted-foreground">{description}</p></article>)}
         </div>
       </Panel>
-
-      <Panel title="Payload schemas">
-        <Tabs defaultValue="gh" className="p-4">
-          <TabsList>
-            <TabsTrigger value="gh">pull_request</TabsTrigger>
-            <TabsTrigger value="attr">attribution</TabsTrigger>
-          </TabsList>
-          <TabsContent value="gh"><Code code={PAYLOAD} /></TabsContent>
-          <TabsContent value="attr"><Code code={ATTRIBUTION} /></TabsContent>
-        </Tabs>
-      </Panel>
-
-      <Panel title="curl snippets">
-        <div className="space-y-4 p-4">
-          <div><div className="mb-1 text-sm">Replay a GitHub delivery</div><Code code={CURL_GH} /></div>
-          <div><div className="mb-1 text-sm">Post AI attribution</div><Code code={CURL_ATTR} /></div>
-        </div>
-      </Panel>
-
-      <Panel title="Field mapping">
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[560px] text-sm">
-            <tbody className="font-mono text-xs">
-              {[
-                ["merged_at − created_at", "time_to_merge_h"],
-                ["check_suite.conclusion", "ci_status"],
-                ["deployment_status = failure / revert PR", "rolled_back"],
-                ["labels[complexity:*]", "level (L1–L4)"],
-                ["head.ref prefix / attribution.assistant", "author"],
-              ].map(([s, t]) => (
-                <tr key={t} className="border-b border-border/60"><td className="px-4 py-2 text-muted-foreground">{s}</td><td className="px-4 py-2 text-primary">→ {t}</td></tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Panel>
-    </div>
-  );
-}
-
-function Code({ code }: { code: string }) {
-  const [done, setDone] = useState(false);
-  return (
-    <div className="group relative">
-      <pre className="overflow-x-auto rounded-md border border-border bg-background p-3 font-mono text-[12px] leading-relaxed text-foreground/90">{code}</pre>
-      <button
-        aria-label="Copy"
-        onClick={() => { navigator.clipboard?.writeText(code); setDone(true); toast("Copied to clipboard"); setTimeout(() => setDone(false), 1500); }}
-        className="absolute right-2 top-2 rounded border border-border bg-card p-1.5 text-muted-foreground opacity-70 hover:text-foreground group-hover:opacity-100"
-      >
-        {done ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-      </button>
     </div>
   );
 }
