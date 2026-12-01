@@ -44,11 +44,17 @@ export function LiveStudyComparison() {
     const numbers = new Set(prs.map((pr) => pr.github_number));
     const runGroups = new Map<number, CiRun[]>();
     for (const run of ci.filter((row) => numbers.has(row.pull_request_number))) runGroups.set(run.pull_request_number, [...(runGroups.get(run.pull_request_number) ?? []), run]);
-    const firstRuns = [...runGroups.values()].map((runs) => runs.sort((a, b) => a.completed_at.localeCompare(b.completed_at))[0]);
+    const firstRuns = [...runGroups.values()].flatMap((runs) => {
+      const firstRun = runs.sort((a, b) => a.completed_at.localeCompare(b.completed_at))[0];
+      return firstRun ? [firstRun] : [];
+    });
     const usageRows = usage.filter((row) => row.pull_request_number !== null && numbers.has(row.pull_request_number));
+    const medianHours = cycleTimes.length
+      ? cycleTimes[Math.floor((cycleTimes.length - 1) / 2)] ?? null
+      : null;
     return {
       group, total: prs.length, merged: merged.length,
-      medianHours: cycleTimes.length ? cycleTimes[Math.floor((cycleTimes.length - 1) / 2)] : null,
+      medianHours,
       ciN: firstRuns.length, ciPass: firstRuns.filter((run) => run.conclusion === "success").length,
       tokens: usageRows.reduce((sum, row) => sum + row.prompt_tokens + row.completion_tokens, 0),
     };

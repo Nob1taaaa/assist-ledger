@@ -40,7 +40,7 @@ export function LiveDashboard() {
       const failed = [prs.error, usage.error, cursor.error, ci.error].find(Boolean);
       if (failed) throw failed;
       setSummary({
-        prs: (prs.data ?? []) as PullRequestRow[],
+        prs: (prs.data ?? []) as LivePullRequestRow[],
         modelCalls: usage.data?.length ?? 0,
         continueCalls: (usage.data ?? []).filter((row) => row.client === "continue").length,
         tokens: (usage.data ?? []).reduce((sum, row) => sum + row.prompt_tokens + row.completion_tokens, 0),
